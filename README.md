@@ -430,6 +430,21 @@ adb shell su -c 'id; magisk -v'
 
 ---
 
+## Файлы репозитория
+
+| Файл | Назначение |
+|---|---|
+| `README.md` | основное руководство |
+| `RUNBOOK.md` | пошаговая процедура разблокировки загрузчика и root |
+| `CHANGELOG.md` | история изменений |
+| `scripts/build_image.py` | сборка «правильного» 64-МБ образа `boot_a` (OEM-vbmeta + AVB-футер) |
+| `scripts/restore_boot.sh` | восстановление `boot_a` из BootROM |
+| `scripts/flash_fastboot.sh` | прошивка `boot_a` через fastboot |
+| `scripts/proxy.py` | HTTP/HTTPS-прокси для reverse-tethering Termux |
+| `LICENSE` | MIT |
+
+---
+
 ## Лицензия
 
 Текст руководства можно распространять на условиях **CC BY 4.0** или **MIT** (на ваш выбор).
