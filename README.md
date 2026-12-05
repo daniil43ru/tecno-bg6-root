@@ -10,6 +10,23 @@ Android 13 (SDK 33), arm64, A/B-слот `a`.
 
 ---
 
+## TL;DR — пять шагов
+
+| # | Что | Куда |
+|---|---|---|
+| 1 | Разблокировать загрузчик через BootROM (`spd_dump` + FDL, CVE-2022-38694) | [Часть 1](#часть-1-разблокировка-загрузчика) |
+| 2 | Снять полный дамп `boot_a` (64 МБ), `splloader`, `uboot`, `pgpt`, `misc` | [Часть 2](#часть-2-бэкап-разделов) |
+| 3 | Пропатчить 40-МБ `boot_a` в Magisk 30.7 (`boot_patch.sh`) | [Часть 3](#часть-3-патч-boot-через-magisk) |
+| 4 | Собрать 64-МБ образ: патченный boot + стоковый vbmeta + футер `AVBf` | [Часть 4](#часть-4-сборка-правильного-64-мб-образа), `scripts/build_image.py` |
+| 5 | Прошить **только `boot_a`** и перезагрузиться | [Часть 5](#часть-5-прошивка-через-fastboot) |
+
+Ключевое, что чаще всего ломают: **шить надо `boot_a`, а не `boot`**, образ должен быть **64 МБ**
+(с OEM-vbmeta и футером), Magisk — **30.7**, а `vbmeta*` не трогать вообще.
+
+Если телефон не грузится — сразу [Часть 7](#часть-7-восстановление-стока-из-bootrom), восстановление из BootROM.
+
+---
+
 ## Содержание
 
 1. [Характеристики и предпосылки](#1-характеристики-и-предпосылки)
@@ -27,6 +44,8 @@ Android 13 (SDK 33), arm64, A/B-слот `a`.
 13. [Часть 9. Root в Termux (`tsu`)](#часть-9-root-в-termux-tsu)
 14. [Решение проблем (troubleshooting)](#решение-проблем-troubleshooting)
 15. [Приложение: адреса и шпаргалка команд](#приложение-адреса-и-шпаргалка-команд)
+16. [Разметка разделов (GPT)](#разметка-разделов-gpt)
+17. [Чек-лист](#чек-лист)
 
 ---
 
@@ -430,6 +449,87 @@ adb shell su -c 'id; magisk -v'
 
 ---
 
+## 16. Разметка разделов (GPT)
+
+Снято с рабочего устройства (дамп `pgpt`), размеры в МиБ. Разметка A/B, активный слот — `a`.
+
+| Раздел | МиБ | Назначение |
+|---|---|---|
+| `splloader` | 0.25 | первичный загрузчик (в GPT-таблице не виден, дампится отдельно) |
+| `uboot_a` / `uboot_b` | 3 / 3 | U-Boot |
+| `boot_a` / `boot_b` | **64 / 64** | целевой раздел root (AVB hash-footer, см. Часть 2) |
+| `init_boot_a` / `init_boot_b` | 8 / 8 | на этом устройстве нулевой — **не использовать для root** |
+| `vendor_boot_a` / `vendor_boot_b` | 100 / 100 | |
+| `dtb_a` / `dtb_b` | 8 / 8 | |
+| `dtbo_a` / `dtbo_b` | 8 / 8 | |
+| `super` | 4900 | dynamic partitions: `system`, `vendor`, `product`, `system_ext`, `odm` |
+| `vbmeta_a` / `vbmeta_b` | 1 / 1 | **не флешить** |
+| `vbmeta_system_*`, `vbmeta_vendor_*`, `vbmeta_product_*`, `vbmeta_odm_*`, `vbmeta_system_ext_*` | 1 | **не флешить** |
+| `misc` | 1 | флаги загрузки / wipe |
+| `metadata` | 64 | |
+| `cache` | 64 | |
+| `persist` | 2 | калибровки |
+| `userdata` | весь остаток | данные пользователя (стираются при unlock) |
+
+<details>
+<summary>Полная таблица (76 разделов)</summary>
+
+```
+prodnv 64 · miscdata 1 · misc 1
+trustos_a 6 · trustos_b 6 · sml_a 1 · sml_b 1
+uboot_a 3 · uboot_b 3 · uboot_log 16
+logo 8 · fbootlogo 8
+l_fixnv1_a 2 · l_fixnv2_a 2 · l_fixnv1_b 2 · l_fixnv2_b 2
+l_runtimenv1 2 · l_runtimenv2 2 · persist 2
+l_modem_a 25 · l_modem_b 25 · l_deltanv_a 1 · l_deltanv_b 1
+l_gdsp_a 10 · l_gdsp_b 10 · l_ldsp_a 20 · l_ldsp_b 20 · l_agdsp_a 6 · l_agdsp_b 6
+pm_sys_a 1 · pm_sys_b 1 · teecfg_a 1 · teecfg_b 1
+hypervsior_a 10 · hypervsior_b 10
+boot_a 64 · boot_b 64 · vendor_boot_a 100 · vendor_boot_b 100
+init_boot_a 8 · init_boot_b 8 · dtb_a 8 · dtb_b 8 · dtbo_a 8 · dtbo_b 8
+super 4900 · cache 64 · blackbox 500
+vbmeta_a 1 · vbmeta_b 1 · metadata 64 · sysdumpdb 10
+vbmeta_system_a 1 · vbmeta_system_b 1 · vbmeta_vendor_a 1 · vbmeta_vendor_b 1
+vbmeta_system_ext_a 1 · vbmeta_system_ext_b 1
+vbmeta_product_a 1 · vbmeta_product_b 1 · vbmeta_odm_a 1 · vbmeta_odm_b 1
+avbmeta_rs_a 1 · avbmeta_rs_b 1
+common_rs1_a 8 · common_rs1_b 8 · common_rs2_a 16 · common_rs2_b 16
+calinv 2 · tranfs 300 · tkv_a 1 · tkv_b 1
+userdata 0xffffffff (весь остаток)
+```
+
+</details>
+
+---
+
+## 17. Чек-лист
+
+### До начала
+
+- [ ] Заряд телефона не меньше 50 %, кабель оригинальный.
+- [ ] Данные сохранены: **разблокировка сотрёт `userdata`**.
+- [ ] Установлены `adb`, `fastboot`, `python3`.
+- [ ] Есть `spd_dump`, `fdl1-dl.bin` и `fdl2-dl.bin` под UMS9230.
+- [ ] Скачан **Magisk 30.7** (APK) и набор `magiskboot` + arm64-бинарники для хостового патча.
+- [ ] В VMware USB проброшен: *VM → Removable Devices → TECNO → Connect*.
+- [ ] `ModemManager` остановлен: `sudo systemctl stop ModemManager ModemManager.service`.
+
+### После каждого этапа
+
+| Этап | Проверка | Ожидаемо |
+|---|---|---|
+| Разблокировка | `adb shell getprop ro.boot.flash.locked` | `0` |
+| | `adb shell getprop ro.boot.verifiedbootstate` | `orange` |
+| Дамп `boot_a` | размер `boot_a_full.img` | ровно `67 108 864` байт (64 МиБ) |
+| Патч Magisk | `kernel` в `new-boot.img` vs сток | совпадает |
+| Сборка образа | `AVB0` по `0x266c000`, `AVBf` по `0x3ffffc0` | на месте |
+| Прошивка | вывод `spd_dump`/`fastboot` | `Write Part Done: boot_a … 0x2700000` |
+| Загрузка | `adb shell getprop sys.boot_completed` | `1` |
+| Root | `adb shell su -c id` | `uid=0(root) … u:r:magisk:s0` |
+| Termux | `printf 'id\nexit\n' \| tsu` | `uid=0(root)` |
+
+---
+
 ## Файлы репозитория
 
 | Файл | Назначение |
@@ -441,6 +541,7 @@ adb shell su -c 'id; magisk -v'
 | `scripts/restore_boot.sh` | восстановление `boot_a` из BootROM |
 | `scripts/flash_fastboot.sh` | прошивка `boot_a` через fastboot |
 | `scripts/proxy.py` | HTTP/HTTPS-прокси для reverse-tethering Termux |
+| `scripts/README.md` | как пользоваться скриптами |
 | `LICENSE` | MIT |
 
 ---
