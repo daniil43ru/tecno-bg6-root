@@ -1,5 +1,13 @@
 # Root TECNO Spark Go 2024 (BG6) + Termux
 
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-13%20(SDK%2033)-3DDC84)](https://developer.android.com/about/versions/13)
+[![SoC](https://img.shields.io/badge/SoC-Unisoc%20UMS9230-orange)](https://www.unisoc.com/)
+[![Magisk](https://img.shields.io/badge/Magisk-30.7-blue)](https://github.com/topjohnwu/Magisk)
+[![Device](https://img.shields.io/badge/Device-TECNO%20BG6-lightgrey)]()
+
+**Русский** · [English version](README_EN.md)
+
 Полное практическое руководство: **разблокировка загрузчика → root через Magisk → Termux**, для
 смартфона **TECNO Spark Go 2024 (модель BG6, `BG6-RU`)** на SoC **Unisoc UMS9230 / T606**,
 Android 13 (SDK 33), arm64, A/B-слот `a`.
